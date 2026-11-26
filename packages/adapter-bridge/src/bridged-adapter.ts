@@ -7,6 +7,7 @@ import type {
   PaneRef,
   PaneStatusEvent,
   Snapshot,
+  WorktreeRef,
 } from '@orca-agent-deck/core';
 import type { BridgeServer } from './server.ts';
 
@@ -188,6 +189,9 @@ export class BridgedAdapter implements OrcaAdapter {
   }
   focusChatInput(): Promise<boolean> {
     return this.base.focusChatInput?.() ?? Promise.resolve(false);
+  }
+  sidebarOrder(): Promise<WorktreeRef[]> {
+    return this.base.sidebarOrder?.() ?? Promise.resolve([]);
   }
 }
 

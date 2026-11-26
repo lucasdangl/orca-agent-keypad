@@ -774,9 +774,11 @@ export class DeckController {
 
   /**
    * Sort (the keypad's key 7): the auto-filled slots, in the order given (key number), take the free agent chats in
-   * the order Orca lists them; pinned slots keep their pane. Slots left over are emptied.
+   * the order Orca's left sidebar lists them (by worktree; the adapter knows that order, else Orca's listing order);
+   * pinned slots keep their pane. Slots left over are emptied.
    */
-  resort(slots: string[]): void {
+  async resort(slots: string[]): Promise<void> {
+    const order = await this.adapter.sidebarOrder?.().catch(() => undefined);
     const auto = slots.filter((s) => this.store.get(s)?.mode !== 'pinned');
     const pinned = new Set(
       slots.flatMap((s) => {
@@ -791,6 +793,12 @@ export class DeckController {
         !pinned.has(p.paneKey) &&
         !this.released.has(p.paneKey),
     );
+    if (order?.length) {
+      const rank = new Map(order.map((w, i) => [`${w.hostId}\n${w.worktreeId}`, i]));
+      const at = (p: PaneInfo) => rank.get(`${p.hostId}\n${p.worktreeId}`) ?? order.length;
+      // Stable: chats of one worktree keep Orca's order.
+      free.sort((a, b) => at(a) - at(b));
+    }
     auto.forEach((s, i) => {
       const p = free[i];
       const cur = this.store.get(s);

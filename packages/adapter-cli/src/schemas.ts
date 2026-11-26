@@ -104,9 +104,12 @@ export const worktreePsResponse = envelope(
       'worktrees',
       z.object({
         worktreeId: z.string(),
+        repoId: z.string().nullish(),
         repo: z.string().nullish(),
         branch: z.string().nullish(),
         hostId: nullishDefault(z.string(), 'local'),
+        /** The worktree's place within its project in Orca's left sidebar: higher is listed first. */
+        sortOrder: z.number().nullish(),
         /** True for the worktree the Orca window currently shows. */
         isActive: z.boolean().optional(),
         agents: nullishDefault(lenientArray('agents', agentEntry, 'paneKey'), []),
@@ -183,6 +186,25 @@ export const environmentListResponse = envelope(
         name: z.string(),
         orcadDeployment: z.object({ sshTargetId: z.string().optional() }).partial().optional(),
       }),
+    ),
+  }),
+);
+
+/** `orca repo list`: the projects and where they sit in Orca's left sidebar. */
+export const repoListResponse = envelope(
+  z.object({
+    repos: lenientArray(
+      'repos',
+      z.object({
+        id: z.string(),
+        /** The folder group (`orca-plugins`, ...) the project is listed in; none for a top-level project. */
+        projectGroupId: z.string().nullish(),
+        /** Place within that group, ascending. */
+        projectGroupOrder: z.number().nullish(),
+        /** Place of a top-level project among the groups and the other top-level projects, ascending. */
+        rootProjectOrder: z.number().nullish(),
+      }),
+      'id',
     ),
   }),
 );

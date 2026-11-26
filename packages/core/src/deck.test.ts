@@ -81,11 +81,61 @@ it("resort puts the free chats onto the auto keys in Orca's order, pinned keys s
   d.configure('s1', { paneKey: c('three') });
   store.set('s2', { mode: 'auto' });
   store.set('s3', { mode: 'auto', pane: store.get('s2')?.pane ?? undefined });
-  d.resort(['s1', 's2', 's3', 's4']);
+  await d.resort(['s1', 's2', 's3', 's4']);
   expect(store.get('s1')?.pane?.paneKey).toBe(c('three'));
   expect(store.get('s2')?.pane?.paneKey).toBe(c('one'));
   expect(store.get('s3')?.pane?.paneKey).toBe(c('two'));
   expect(store.get('s4')?.pane).toBeUndefined();
+});
+
+it("resort orders the chats like Orca's sidebar, chats of one worktree in Orca's order", async () => {
+  const c = (n: string) => `structured-agent-session-${n}:leaf`;
+  const snap: Snapshot = {
+    panes: [
+      pane(c('a1'), { kind: 'chat', worktreeId: 'A' }),
+      pane(c('b1'), { kind: 'chat', worktreeId: 'B' }),
+      pane(c('a2'), { kind: 'chat', worktreeId: 'A' }),
+      pane(c('x1'), { kind: 'chat', worktreeId: 'X' }),
+      pane(c('r1'), { kind: 'chat', worktreeId: 'B', hostId: 'env:srv' }),
+    ],
+    statuses: [],
+    omittedHostIds: [],
+  };
+  const { a } = fake(snap);
+  a.sidebarOrder = async () => [
+    { hostId: 'env:srv', worktreeId: 'B' },
+    { hostId: 'local', worktreeId: 'B' },
+    { hostId: 'local', worktreeId: 'A' },
+  ];
+  const store = new MappingStore();
+  const d = new DeckController(a, store, undefined, { autofillChatsOnly: true });
+  await d.refresh(['s1', 's2', 's3', 's4', 's5']);
+  await d.resort(['s1', 's2', 's3', 's4', 's5']);
+  const keys = ['s1', 's2', 's3', 's4', 's5'].map((s) => store.get(s)?.pane?.paneKey);
+  // A worktree the sidebar order does not know goes last.
+  expect(keys).toEqual([c('r1'), c('b1'), c('a1'), c('a2'), c('x1')]);
+});
+
+it("resort keeps Orca's listing order when the sidebar order cannot be read", async () => {
+  const c = (n: string) => `structured-agent-session-${n}:leaf`;
+  const snap: Snapshot = {
+    panes: [
+      pane(c('one'), { kind: 'chat', worktreeId: 'A' }),
+      pane(c('two'), { kind: 'chat', worktreeId: 'B' }),
+    ],
+    statuses: [],
+    omittedHostIds: [],
+  };
+  const { a } = fake(snap);
+  a.sidebarOrder = async () => {
+    throw new Error('orca gone');
+  };
+  const store = new MappingStore();
+  const d = new DeckController(a, store, undefined, { autofillChatsOnly: true });
+  await d.refresh(['s1', 's2']);
+  await d.resort(['s1', 's2']);
+  expect(store.get('s1')?.pane?.paneKey).toBe(c('one'));
+  expect(store.get('s2')?.pane?.paneKey).toBe(c('two'));
 });
 
 it('with autofill off, keys show pinned panes only and lose earlier auto-filled ones', async () => {

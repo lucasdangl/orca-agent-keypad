@@ -248,7 +248,7 @@ export class PaneKeys {
   /** A control key pressed: sort the auto keys, or Orca's dictation (Cmd+E focuses the chat's input) and send. */
   private async runControl(kind: ControlKey): Promise<void> {
     if (kind === 'sort') {
-      (await this.controller()).resort(this.orderedSlots());
+      await (await this.controller()).resort(this.orderedSlots());
       this.port.log('info', 'control: sort');
       await this.refresh();
       return;

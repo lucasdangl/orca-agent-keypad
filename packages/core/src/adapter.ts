@@ -127,4 +127,12 @@ export interface OrcaAdapter {
   markWorktreeRead?(worktreeId: string): Promise<void>;
   /** Puts the keyboard focus into the input of the chat Orca shows; false when there is none. */
   focusChatInput?(): Promise<boolean>;
+  /** Worktrees in the order Orca's left sidebar lists them (this machine first, then paired servers), for Sort. */
+  sidebarOrder?(): Promise<WorktreeRef[]>;
+}
+
+/** A worktree on a host (worktree ids repeat across paired servers). */
+export interface WorktreeRef {
+  hostId: string;
+  worktreeId: string;
 }

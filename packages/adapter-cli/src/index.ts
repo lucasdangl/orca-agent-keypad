@@ -9,6 +9,7 @@ import type {
   PaneRef,
   PaneStatusEvent,
   Snapshot,
+  WorktreeRef,
 } from '@orca-agent-deck/core';
 import {
   classifyFinalMessage,
@@ -30,6 +31,12 @@ import type { z } from 'zod';
 import { resolveOrcaBinCached } from './resolve-bin.ts';
 import { spawnPlan } from './spawn-plan.ts';
 import {
+  projectOrder,
+  readProjectGroups,
+  sidebarWorktreeOrder,
+  type SidebarGroup,
+} from './sidebar-order.ts';
+import {
   environmentListResponse,
   hostListResponse,
   tabTitles,
@@ -41,6 +48,7 @@ import {
   terminalShowResponse,
   terminalListResponse,
   worktreePsResponse,
+  repoListResponse,
   agentEntry,
   takeSchemaIssues,
 } from './schemas.ts';
@@ -48,6 +56,7 @@ import {
 export * from './schemas.ts';
 export * from './resolve-bin.ts';
 export * from './spawn-plan.ts';
+export * from './sidebar-order.ts';
 
 /** Runs `orca <args>` and returns stdout. Injectable for tests. */
 export type Exec = (args: string[]) => Promise<string>;
@@ -198,9 +207,39 @@ export class CliAdapter implements OrcaAdapter {
   /** Last host list that answered: a failing `host list` must not make paired servers vanish. */
   private lastHosts: HostInfo[] = [];
   private envLabels: { key: string; labels: Map<string, string> } | null = null;
+  /** Orca's folder groups, which the CLI does not report (read from Orca's profile). Injectable for tests. */
+  readGroups: () => Promise<SidebarGroup[] | null> = readProjectGroups;
   constructor(exec: Exec = makeExec(), now: () => number = Date.now) {
     this.exec = exec;
     this.now = now;
+  }
+
+  /**
+   * Worktrees in the order of Orca's left sidebar: this machine's by project and `sortOrder`, then each paired
+   * server's. Read only when Sort is pressed (4 spawns, plus one per paired server).
+   */
+  async sidebarOrder(): Promise<WorktreeRef[]> {
+    const [repos, ps, groups] = await Promise.all([
+      this.call(repoListResponse, ['repo', 'list']),
+      this.call(worktreePsResponse, ['worktree', 'ps']),
+      this.readGroups().catch(() => null),
+    ]);
+    const projects = projectOrder(repos.result.repos, groups);
+    const out: WorktreeRef[] = sidebarWorktreeOrder(ps.result.worktrees, projects).map((w) => ({
+      hostId: w.hostId,
+      worktreeId: w.worktreeId,
+    }));
+    const hosts = await this.listHosts().catch(() => this.lastHosts);
+    for (const env of hosts.filter((h) => h.kind === 'environment')) {
+      try {
+        const r = await this.call(worktreePsResponse, ['worktree', 'ps', '--environment', env.id]);
+        for (const w of sidebarWorktreeOrder(r.result.worktrees, []))
+          out.push({ hostId: envHostId(env.id), worktreeId: w.worktreeId });
+      } catch {
+        // that server's chats keep Orca's listing order, after the ordered ones
+      }
+    }
+    return out;
   }
 
   private async call<T extends z.ZodTypeAny>(schema: T, args: string[]): Promise<z.infer<T>> {
